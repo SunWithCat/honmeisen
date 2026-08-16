@@ -50,4 +50,9 @@ class SaveNotifier extends AsyncNotifier<SaveSnapshot> {
   Future<void> refresh() async {
     state = AsyncData(await ref.read(repositoryProvider).loadSnapshot());
   }
+
+  Future<void> switchRoute(String routeId) async {
+    await ref.read(repositoryProvider).setActiveRoute(routeId);
+    await refresh();
+  }
 }

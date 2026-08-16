@@ -10,6 +10,7 @@ import '../widgets/menu_button.dart';
 import '../widgets/paper_card.dart';
 import 'player_screen.dart';
 
+/// 新开一条线：起个名字，写下这条线想抵达的 True End。
 class PromiseScreen extends ConsumerStatefulWidget {
   const PromiseScreen({super.key});
 
@@ -18,19 +19,26 @@ class PromiseScreen extends ConsumerStatefulWidget {
 }
 
 class _PromiseScreenState extends ConsumerState<PromiseScreen> {
-  final _controller = TextEditingController();
+  final _nameController = TextEditingController();
+  final _promiseController = TextEditingController();
   var _busy = false;
   String? _error;
 
   @override
   void dispose() {
-    _controller.dispose();
+    _nameController.dispose();
+    _promiseController.dispose();
     super.dispose();
   }
 
   Future<void> _commit() async {
-    final text = _controller.text.trim();
-    if (text.isEmpty) {
+    final name = _nameController.text.trim();
+    final promise = _promiseController.text.trim();
+    if (name.isEmpty) {
+      setState(() => _error = '先给这条线起个名字喵');
+      return;
+    }
+    if (promise.isEmpty) {
       setState(() => _error = '先写下想抵达的 True End 喵');
       return;
     }
@@ -40,9 +48,17 @@ class _PromiseScreenState extends ConsumerState<PromiseScreen> {
     });
     try {
       final settings = await ref.read(settingsProvider.future);
+      final route = await ref
+          .read(repositoryProvider)
+          .addRoute(name: name, promise: promise);
       final night = await ref
           .read(nightlyLoopProvider)
-          .writePrologue(settings: settings, promise: text);
+          .writePrologue(
+            settings: settings,
+            routeId: route.id,
+            routeName: route.name,
+            promise: route.promise,
+          );
       await ref.read(saveProvider.notifier).refresh();
       if (!mounted) return;
       await Navigator.of(context).pushReplacement(
@@ -51,6 +67,7 @@ class _PromiseScreenState extends ConsumerState<PromiseScreen> {
             script: night.script,
             usedFallback: night.usedFallback,
             exitToHome: true,
+            routeId: route.id,
           ),
         ),
       );
@@ -79,7 +96,7 @@ class _PromiseScreenState extends ConsumerState<PromiseScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Text(
-                        '第 0 话',
+                        '新开一条线',
                         style: TextStyle(
                           fontSize: 13,
                           letterSpacing: 2,
@@ -88,7 +105,7 @@ class _PromiseScreenState extends ConsumerState<PromiseScreen> {
                       ),
                       const SizedBox(height: 6),
                       const Text(
-                        '你想抵达的 True End 是什么？',
+                        '这条线想抵达的 True End 是什么？',
                         style: TextStyle(
                           fontSize: 22,
                           fontWeight: FontWeight.w700,
@@ -96,18 +113,31 @@ class _PromiseScreenState extends ConsumerState<PromiseScreen> {
                       ),
                       const SizedBox(height: 10),
                       Text(
-                        '这句话会一直留在存档里。之后每一天的选择，都会靠近或偏离它。',
+                        '每条线有自己的约定、日记和剧情。之后每一天，想为哪条线写一话都可以。',
                         style: TextStyle(
                           color: HonmeiColors.ink.withValues(alpha: 0.7),
                         ),
                       ),
                       const SizedBox(height: 18),
                       TextField(
-                        controller: _controller,
+                        controller: _nameController,
+                        enabled: !_busy,
+                        maxLength: 12,
+                        style: const TextStyle(color: HonmeiColors.ink),
+                        decoration: const InputDecoration(
+                          labelText: '路线名',
+                          hintText: '例如：创作线 / 养生线',
+                          counterText: '',
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _promiseController,
                         maxLines: 4,
                         enabled: !_busy,
                         style: const TextStyle(color: HonmeiColors.ink),
                         decoration: const InputDecoration(
+                          labelText: 'True End（约定）',
                           hintText: '例如：把同人志做完 / 把身体养回来',
                         ),
                       ),

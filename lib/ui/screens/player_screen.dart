@@ -15,12 +15,14 @@ class PlayerScreen extends ConsumerWidget {
     this.usedFallback = false,
     this.exitToHome = false,
     this.recall = false,
+    this.routeId,
   });
 
   final SceneScript script;
   final bool usedFallback;
   final bool exitToHome;
   final bool recall;
+  final String? routeId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -42,6 +44,7 @@ class PlayerScreen extends ConsumerWidget {
             await ref
                 .read(repositoryProvider)
                 .recordChoice(
+                  routeId: routeId ?? save!.routeId,
                   date: script.date,
                   optionId: option.id,
                   optionText: option.text,

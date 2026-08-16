@@ -23,6 +23,39 @@ class LlmSettings {
   }
 }
 
+/// 一条玩家自建的线：有自己的名字和 True End 约定。
+/// 路线名是玩家起的；模型在生成时仍自由解读 routeHint，两者互不覆盖。
+class RouteSave {
+  const RouteSave({
+    required this.id,
+    required this.name,
+    required this.promise,
+    required this.createdAt,
+  });
+
+  final String id;
+  final String name;
+  final String promise;
+  final DateTime createdAt;
+}
+
+/// 切换器 / 回想页用的路线概览。
+class RouteSummary {
+  const RouteSummary({
+    required this.id,
+    required this.name,
+    required this.promise,
+    required this.episodes,
+    this.lastDate,
+  });
+
+  final String id;
+  final String name;
+  final String promise;
+  final int episodes;
+  final String? lastDate;
+}
+
 class DiaryNote {
   const DiaryNote({
     required this.date,
@@ -83,15 +116,12 @@ class MonthSummary {
   final String? excerpt;
 }
 
-class RouteChapter {
-  const RouteChapter({required this.routeHint, required this.scripts});
-
-  final String routeHint;
-  final List<SceneScript> scripts;
-}
-
+/// 快照描述当前线（routeId）的内容；劣化与连续天数是全存档的。
 class SaveSnapshot {
   const SaveSnapshot({
+    required this.routes,
+    required this.routeId,
+    required this.routeName,
     required this.promise,
     required this.promiseAt,
     required this.today,
@@ -109,6 +139,9 @@ class SaveSnapshot {
     this.recapScript,
   });
 
+  final List<RouteSummary> routes;
+  final String routeId;
+  final String routeName;
   final String? promise;
   final DateTime? promiseAt;
   final DateTime today;
@@ -125,5 +158,5 @@ class SaveSnapshot {
   final bool hasTrueEnd;
   final SceneScript? recapScript;
 
-  bool get hasPromise => promise != null && promise!.trim().isNotEmpty;
+  bool get hasRoutes => routes.isNotEmpty;
 }

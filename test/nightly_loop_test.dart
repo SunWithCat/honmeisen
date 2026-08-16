@@ -11,17 +11,23 @@ import 'package:honmeisen/services/scene_agent.dart';
 void main() {
   test('没有 API Key 时必须落到可播的降级剧本', () async {
     final repo = HonmeiRepository(MemorySaveBackend());
+    final route = await repo.addRoute(
+      name: '创作线',
+      promise: '把同人志做完',
+    );
     final loop = NightlyLoop(repository: repo, agent: SceneAgent(LlmClient()));
     final night = await loop.writeToday(
       settings: const LlmSettings(),
+      routeId: route.id,
+      routeName: route.name,
       date: '2026-08-15',
       promise: '把同人志做完',
       diary: '今天画了一页',
     );
     expect(night.usedFallback, isTrue);
     expect(night.script.beats.last, isA<ChoiceBeat>());
-    expect(await repo.scriptByDate('2026-08-15'), isNotNull);
-    expect((await repo.diaryByDate('2026-08-15'))?.body, '今天画了一页');
+    expect(await repo.scriptByDate(route.id, '2026-08-15'), isNotNull);
+    expect((await repo.diaryByDate(route.id, '2026-08-15'))?.body, '今天画了一页');
   });
 
   test('Agent 能把围栏 JSON 收成可播剧本', () async {
@@ -55,17 +61,27 @@ void main() {
 
   test('总集篇没有 Key 时也要能播', () async {
     final repo = HonmeiRepository(MemorySaveBackend());
-    await repo.upsertScript(DemoScript.rainAfter(), isFallback: false);
+    final route = await repo.addRoute(
+      name: '创作线',
+      promise: '把同人志做完',
+    );
+    await repo.upsertScript(
+      DemoScript.rainAfter(),
+      routeId: route.id,
+      isFallback: false,
+    );
     final loop = NightlyLoop(repository: repo, agent: SceneAgent(LlmClient()));
     final night = await loop.writeRecap(
       settings: const LlmSettings(),
+      routeId: route.id,
+      routeName: route.name,
       promise: '把同人志做完',
       year: 2026,
     );
     expect(night.usedFallback, isTrue);
     expect(night.script.date, 'recap-2026');
     expect(night.script.beats.last, isA<ChoiceBeat>());
-    expect(await repo.scriptByDate('recap-2026'), isNotNull);
+    expect(await repo.scriptByDate(route.id, 'recap-2026'), isNotNull);
   });
 }
 

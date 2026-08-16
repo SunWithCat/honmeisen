@@ -25,26 +25,22 @@ class _RecallScreenState extends ConsumerState<RecallScreen> {
   var _routes = true;
   var _busy = false;
   String? _error;
-  List<RouteChapter> _chapters = const [];
 
   @override
   void initState() {
     super.initState();
     final now = DateTime.now();
     _month = DateTime(now.year, now.month);
-    _loadRoutes();
   }
 
-  Future<void> _loadRoutes() async {
-    final chapters = await ref.read(repositoryProvider).scriptsByRoute();
-    if (!mounted) return;
-    setState(() => _chapters = chapters);
-  }
-
-  Future<void> _open(SceneScript script) async {
+  Future<void> _open(SceneScript script, {String? routeId}) async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => PlayerScreen(script: script, recall: true),
+        builder: (_) => PlayerScreen(
+          script: script,
+          recall: true,
+          routeId: routeId,
+        ),
       ),
     );
   }
@@ -65,6 +61,8 @@ class _RecallScreenState extends ConsumerState<RecallScreen> {
           .read(nightlyLoopProvider)
           .writeRecap(
             settings: settings,
+            routeId: snapshot.routeId,
+            routeName: snapshot.routeName,
             promise: promise,
             year: snapshot.today.year,
           );
@@ -75,6 +73,7 @@ class _RecallScreenState extends ConsumerState<RecallScreen> {
           builder: (_) => PlayerScreen(
             script: night.script,
             usedFallback: night.usedFallback,
+            routeId: snapshot.routeId,
           ),
         ),
       );
@@ -157,14 +156,20 @@ class _RecallScreenState extends ConsumerState<RecallScreen> {
                                 contentPadding: EdgeInsets.zero,
                                 title: const Text('第0话・约定'),
                                 subtitle: Text(snapshot.prologue!.title),
-                                onTap: () => _open(snapshot.prologue!),
+                                onTap: () => _open(
+                                  snapshot.prologue!,
+                                  routeId: snapshot.routeId,
+                                ),
                               ),
                             if (snapshot.recapScript != null)
                               ListTile(
                                 contentPadding: EdgeInsets.zero,
                                 title: Text('${snapshot.today.year}・总集篇'),
                                 subtitle: Text(snapshot.recapScript!.title),
-                                onTap: () => _open(snapshot.recapScript!),
+                                onTap: () => _open(
+                                  snapshot.recapScript!,
+                                  routeId: snapshot.routeId,
+                                ),
                               ),
                             if (_error != null)
                               Text(
@@ -190,9 +195,11 @@ class _RecallScreenState extends ConsumerState<RecallScreen> {
                               ),
                             if (_routes)
                               Expanded(
-                                child: _RouteList(
-                                  chapters: _chapters,
-                                  onOpen: _open,
+                                child: _RouteListView(
+                                  routes: snapshot.routes,
+                                  currentRouteId: snapshot.routeId,
+                                  onOpen: (script, routeId) =>
+                                      _open(script, routeId: routeId),
                                 ),
                               )
                             else ...[
@@ -244,7 +251,7 @@ class _RecallScreenState extends ConsumerState<RecallScreen> {
                                   onSelect: (date) async {
                                     final script = await ref
                                         .read(repositoryProvider)
-                                        .scriptByDate(date);
+                                        .scriptByDate(snapshot.routeId, date);
                                     if (script == null || !context.mounted) {
                                       return;
                                     }
@@ -274,32 +281,86 @@ class _RecallScreenState extends ConsumerState<RecallScreen> {
   }
 }
 
-class _RouteList extends StatelessWidget {
-  const _RouteList({required this.chapters, required this.onOpen});
+/// 路线列表：列出所有真实路线，展开后显示该线各话。
+class _RouteListView extends ConsumerStatefulWidget {
+  const _RouteListView({
+    required this.routes,
+    required this.currentRouteId,
+    required this.onOpen,
+  });
 
-  final List<RouteChapter> chapters;
-  final ValueChanged<SceneScript> onOpen;
+  final List<RouteSummary> routes;
+  final String currentRouteId;
+  final void Function(SceneScript script, String routeId) onOpen;
+
+  @override
+  ConsumerState<_RouteListView> createState() => _RouteListViewState();
+}
+
+class _RouteListViewState extends ConsumerState<_RouteListView> {
+  final Map<String, List<SceneScript>> _cache = {};
 
   @override
   Widget build(BuildContext context) {
-    if (chapters.isEmpty) {
+    if (widget.routes.isEmpty) {
       return const Center(child: Text('还没有写下任何一话'));
     }
     return ListView(
       children: [
-        for (final chapter in chapters)
+        for (final route in widget.routes)
           ExpansionTile(
             tilePadding: EdgeInsets.zero,
-            title: Text(chapter.routeHint),
-            subtitle: Text('${chapter.scripts.length} 话'),
+            title: Row(
+              children: [
+                Text(route.name),
+                if (route.id == widget.currentRouteId)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 8),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: HonmeiColors.sakura.withValues(alpha: 0.3),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: const Text(
+                        '当前',
+                        style: TextStyle(fontSize: 10, color: HonmeiColors.dusk),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            subtitle: Text(
+              '${route.episodes} 话 · ${route.promise.isEmpty ? '（无约定）' : route.promise}',
+            ),
+            onExpansionChanged: (expanded) async {
+              if (expanded && !_cache.containsKey(route.id)) {
+                final scripts = await ref
+                    .read(repositoryProvider)
+                    .dayScripts(route.id);
+                if (mounted) {
+                  setState(() => _cache[route.id] = scripts);
+                }
+              }
+            },
             children: [
-              for (final script in chapter.scripts.reversed)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(script.title),
-                  subtitle: Text(script.date),
-                  onTap: () => onOpen(script),
-                ),
+              if (!_cache.containsKey(route.id))
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 8),
+                  child: Center(child: Text('加载中…', style: TextStyle(fontSize: 12))),
+                )
+              else
+                for (final script in (_cache[route.id] ?? const []).reversed)
+                  ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(script.title),
+                    subtitle: Text(script.date),
+                    onTap: () => widget.onOpen(script, route.id),
+                  ),
             ],
           ),
       ],

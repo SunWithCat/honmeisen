@@ -47,7 +47,7 @@ class _DiaryScreenState extends ConsumerState<DiaryScreen> {
   Future<void> _generate() async {
     final save = await ref.read(saveProvider.future);
     final promise = save.promise?.trim() ?? '';
-    if (promise.isEmpty) {
+    if (!save.hasRoutes || promise.isEmpty) {
       setState(() => _error = '还没有约定，先回到标题写下 True End');
       return;
     }
@@ -87,6 +87,8 @@ class _DiaryScreenState extends ConsumerState<DiaryScreen> {
           .read(nightlyLoopProvider)
           .writeToday(
             settings: settings,
+            routeId: save.routeId,
+            routeName: save.routeName,
             date: save.todayDate,
             promise: promise,
             diary: diary,
@@ -100,6 +102,7 @@ class _DiaryScreenState extends ConsumerState<DiaryScreen> {
             script: night.script,
             usedFallback: night.usedFallback,
             exitToHome: true,
+            routeId: save.routeId,
           ),
         ),
       );

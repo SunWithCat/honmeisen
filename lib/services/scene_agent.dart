@@ -48,6 +48,7 @@ Lucy 是存档里的观察者：白发金眼的猫娘，语气克制、温暖，
     required String diary,
     String? mood,
     required bool prologue,
+    String? routeName,
   }) async {
     final user = _userPrompt(
       date: date,
@@ -56,6 +57,7 @@ Lucy 是存档里的观察者：白发金眼的猫娘，语气克制、温暖，
       diary: diary,
       mood: mood,
       prologue: prologue,
+      routeName: routeName,
     );
     final raw = await _client.complete(
       settings: settings,
@@ -78,11 +80,15 @@ Lucy 是存档里的观察者：白发金眼的猫娘，语气克制、温暖，
     required String diary,
     String? mood,
     required bool prologue,
+    String? routeName,
   }) {
     final buffer = StringBuffer()
       ..writeln('约定的 True End：$promise')
       ..writeln('今日日期：$date')
       ..writeln(prologue ? '这是第 0 话，用户刚刚写下约定。' : '这是今晚的一话。');
+    if (routeName != null && routeName.trim().isNotEmpty) {
+      buffer.writeln('这条线叫「${routeName.trim()}」，是用户自己起的名字。');
+    }
     if (mood != null && mood.trim().isNotEmpty) {
       buffer.writeln('用户自己选的心情：$mood');
     }
@@ -118,11 +124,15 @@ routeHint 与 endingHint 是你对这一年的解读，不是标签匹配。
     required String date,
     required String promise,
     required List<MonthSummary> months,
+    String? routeName,
   }) async {
     final buffer = StringBuffer()
       ..writeln('约定的 True End：$promise')
-      ..writeln('总集篇日期键：$date')
-      ..writeln('各月摘要（请整体理解，不要做关键词匹配）：');
+      ..writeln('总集篇日期键：$date');
+    if (routeName != null && routeName.trim().isNotEmpty) {
+      buffer.writeln('这条线叫「${routeName.trim()}」，是用户自己起的名字。');
+    }
+    buffer.writeln('各月摘要（请整体理解，不要做关键词匹配）：');
     if (months.isEmpty) {
       buffer.writeln('（还没有足够的月份）');
     } else {

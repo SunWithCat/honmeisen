@@ -29,7 +29,7 @@ class TitleScreen extends ConsumerWidget {
 
     void start() {
       final snapshot = save.asData?.value;
-      final page = snapshot != null && snapshot.hasPromise
+      final page = snapshot != null && snapshot.hasRoutes
           ? const HomeScreen()
           : const PromiseScreen();
       Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
