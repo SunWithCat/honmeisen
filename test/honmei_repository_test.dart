@@ -123,7 +123,12 @@ void main() {
     expect(snapshot.routeId, 'main');
     expect(snapshot.routeName, '本命線');
     expect(snapshot.promise, '把身体养回来');
-    expect(snapshot.todayDiary?.body, '早起跑步了');
+    // 旧档日记在 08-10；今天（08-15）没写，todayDiary 为空才是对的。
+    expect(snapshot.todayDiary, isNull);
+    expect(
+      (await repo.diaryByDate('main', '2026-08-10'))?.body,
+      '早起跑步了',
+    );
 
     final routes = await repo.routes();
     expect(routes, hasLength(1));

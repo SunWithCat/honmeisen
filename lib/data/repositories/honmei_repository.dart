@@ -17,6 +17,7 @@ class HonmeiRepository {
 
   final SaveBackend _backend;
   Map<String, dynamic>? _cache;
+  var _routeSeq = 0;
 
   Future<Map<String, dynamic>> _data() async {
     if (_cache != null) return _cache!;
@@ -142,7 +143,8 @@ class HonmeiRepository {
     required String promise,
   }) async {
     final data = await _data();
-    final id = 'r${DateTime.now().microsecondsSinceEpoch}';
+    // Windows 的微秒钟分辨率低，连续建线会撞 id，尾巴上带自增序号兜底。
+    final id = 'r${DateTime.now().microsecondsSinceEpoch}-${_routeSeq++}';
     final createdAt = DateTime.now();
     final route = RouteSave(
       id: id,
@@ -305,12 +307,14 @@ class HonmeiRepository {
     if (decoded is! Map) {
       throw const FormatException('存档不是对象');
     }
-    final map = _migrate(Map<String, dynamic>.from(decoded));
+    // 先认后迁：否则任意乱 JSON 都会被 _migrate 包成合法 v2 档。
+    final map = Map<String, dynamic>.from(decoded);
     if (!_looksLikeSave(map)) {
       throw const FormatException('这不是本命線存档');
     }
-    await _backend.write(jsonEncode(map));
-    _cache = map;
+    final migrated = _migrate(map);
+    await _backend.write(jsonEncode(migrated));
+    _cache = migrated;
   }
 
   bool _looksLikeSave(Map<String, dynamic> map) {
