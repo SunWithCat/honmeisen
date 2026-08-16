@@ -6,11 +6,13 @@ import '../../data/models/save_models.dart';
 import '../../data/models/scene_script.dart';
 import '../../domain/dates.dart';
 import '../../providers/providers.dart';
+import '../../services/nightly_loop.dart';
 import '../../theme/honmei_colors.dart';
 import '../backgrounds/scene_backdrop.dart';
 import '../layout/compact.dart';
 import '../widgets/menu_button.dart';
 import '../widgets/paper_card.dart';
+import '../widgets/writing_veil.dart';
 import 'player_screen.dart';
 
 class RecallScreen extends ConsumerStatefulWidget {
@@ -57,7 +59,9 @@ class _RecallScreenState extends ConsumerState<RecallScreen> {
     });
     try {
       final settings = await ref.read(settingsProvider.future);
-      final night = await ref
+      // 任务一旦启动，总集篇写好就会收进存档；先不等了也只是画面离开。
+      var failError = '';
+      final task = ref
           .read(nightlyLoopProvider)
           .writeRecap(
             settings: settings,
@@ -65,14 +69,38 @@ class _RecallScreenState extends ConsumerState<RecallScreen> {
             routeName: snapshot.routeName,
             promise: promise,
             year: snapshot.today.year,
+          )
+          .then<GeneratedNight?>(
+            (night) => night,
+            onError: (Object e) {
+              failError = e.toString();
+              return null;
+            },
           );
+      if (!mounted) return;
+      final veiled = settings.isConfigured
+          ? showWritingVeil(
+              context,
+              mode: WritingVeilMode.recap,
+              future: task,
+            )
+          : null;
+      final night = await (veiled ?? task);
       await ref.read(saveProvider.notifier).refresh();
       if (!mounted) return;
+      if (night == null) {
+        if (failError.isNotEmpty) {
+          setState(() => _error = failError);
+        }
+        // 先不等了：留在回想页，总集篇写好后会收进存档。
+        return;
+      }
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (_) => PlayerScreen(
             script: night.script,
             usedFallback: night.usedFallback,
+            fallbackReason: night.fallbackReason,
             routeId: snapshot.routeId,
           ),
         ),

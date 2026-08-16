@@ -3,11 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/models/scene_script.dart';
 import '../../providers/providers.dart';
+import '../../services/nightly_loop.dart';
 import '../../theme/honmei_colors.dart';
 import '../backgrounds/scene_backdrop.dart';
 import '../layout/compact.dart';
 import '../widgets/menu_button.dart';
 import '../widgets/paper_card.dart';
+import '../widgets/writing_veil.dart';
 import 'player_screen.dart';
 
 /// 新开一条线：起个名字，写下这条线想抵达的 True End。
@@ -51,21 +53,50 @@ class _PromiseScreenState extends ConsumerState<PromiseScreen> {
       final route = await ref
           .read(repositoryProvider)
           .addRoute(name: name, promise: promise);
-      final night = await ref
+      // 任务一旦启动就会把第 0 话收进存档；先不等了也只是画面离开。
+      var failError = '';
+      final task = ref
           .read(nightlyLoopProvider)
           .writePrologue(
             settings: settings,
             routeId: route.id,
             routeName: route.name,
             promise: route.promise,
+          )
+          .then<GeneratedNight?>(
+            (night) => night,
+            onError: (Object e) {
+              failError = e.toString();
+              return null;
+            },
           );
+      if (!mounted) return;
+      final veiled = settings.isConfigured
+          ? showWritingVeil(
+              context,
+              mode: WritingVeilMode.prologue,
+              quote: promise,
+              future: task,
+            )
+          : null;
+      final night = await (veiled ?? task);
       await ref.read(saveProvider.notifier).refresh();
       if (!mounted) return;
+      if (night == null) {
+        if (failError.isNotEmpty) {
+          setState(() => _error = failError);
+          return;
+        }
+        // 先不等了：线已经建好，回首页；第 0 话写好后会收进存档。
+        Navigator.of(context).pop();
+        return;
+      }
       await Navigator.of(context).pushReplacement(
         MaterialPageRoute<void>(
           builder: (_) => PlayerScreen(
             script: night.script,
             usedFallback: night.usedFallback,
+            fallbackReason: night.fallbackReason,
             exitToHome: true,
             routeId: route.id,
           ),

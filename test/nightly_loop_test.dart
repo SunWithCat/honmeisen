@@ -83,6 +83,52 @@ void main() {
     expect(night.script.beats.last, isA<ChoiceBeat>());
     expect(await repo.scriptByDate(route.id, 'recap-2026'), isNotNull);
   });
+
+  test('生成失败时降级原因要说人话，成功与无 Key 不带原因', () async {
+    final repo = HonmeiRepository(MemorySaveBackend());
+    final route = await repo.addRoute(
+      name: '创作线',
+      promise: '把同人志做完',
+    );
+
+    Future<GeneratedNight> write(LlmClient client, LlmSettings settings) {
+      final loop = NightlyLoop(repository: repo, agent: SceneAgent(client));
+      return loop.writeToday(
+        settings: settings,
+        routeId: route.id,
+        routeName: route.name,
+        date: '2026-08-15',
+        promise: '把同人志做完',
+        diary: '今天画了一页',
+      );
+    }
+
+    final crashed = await write(
+      _CrashLlm(),
+      const LlmSettings(apiKey: 'test'),
+    );
+    expect(crashed.usedFallback, isTrue);
+    expect(crashed.fallbackReason, 'HTTP 500: boom');
+
+    final ok = await write(_ScriptLlm(), const LlmSettings(apiKey: 'test'));
+    expect(ok.usedFallback, isFalse);
+    expect(ok.fallbackReason, isNull);
+
+    final noKey = await write(_CrashLlm(), const LlmSettings());
+    expect(noKey.usedFallback, isTrue);
+    expect(noKey.fallbackReason, isNull);
+  });
+}
+
+class _CrashLlm extends LlmClient {
+  @override
+  Future<String> complete({
+    required LlmSettings settings,
+    required String system,
+    required String user,
+  }) async {
+    throw LlmException('HTTP 500: boom');
+  }
 }
 
 class _ScriptLlm extends LlmClient {

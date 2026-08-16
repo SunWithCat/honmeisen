@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
 import '../../data/models/scene_script.dart';
@@ -11,6 +9,7 @@ import '../layout/compact.dart';
 import '../sprites/lucy_sprite.dart';
 import '../widgets/choice_panel.dart';
 import '../widgets/dialogue_box.dart';
+import '../widgets/typewriter.dart';
 
 class AdvPlayer extends StatefulWidget {
   const AdvPlayer({
@@ -32,9 +31,12 @@ class AdvPlayer extends StatefulWidget {
 
 class AdvPlayerState extends State<AdvPlayer> {
   int _index = 0;
-  int _visibleChars = 0;
   LucyEmotion _emotion = LucyEmotion.gentle;
-  Timer? _timer;
+  late final TypewriterController _tw = TypewriterController(
+    onDone: () {
+      if (mounted) setState(() {});
+    },
+  );
   var _chapterOpen = false;
 
   SceneBeat get _beat => widget.script.beats[_index];
@@ -42,11 +44,12 @@ class AdvPlayerState extends State<AdvPlayer> {
   @override
   void initState() {
     super.initState();
+    _tw.addListener(() => setState(() {}));
     _emotion = widget.script.openingEmotion;
     _chapterOpen = parseEndingHint(widget.script.endingHint).opensChapter;
     BgmSession.instance.enter(widget.script.bgm);
     if (!_chapterOpen) {
-      _startTypewriter();
+      _tw.start(_currentText());
     }
   }
 
@@ -58,38 +61,15 @@ class AdvPlayerState extends State<AdvPlayer> {
       _emotion = widget.script.openingEmotion;
       _chapterOpen = parseEndingHint(widget.script.endingHint).opensChapter;
       BgmSession.instance.enter(widget.script.bgm);
-      if (_chapterOpen) {
-        _timer?.cancel();
-        _visibleChars = 0;
-      } else {
-        _startTypewriter();
-      }
+      _tw.start(_chapterOpen ? '' : _currentText());
     }
   }
 
   @override
   void dispose() {
-    _timer?.cancel();
+    _tw.dispose();
     BgmSession.instance.leave();
     super.dispose();
-  }
-
-  void _startTypewriter() {
-    _timer?.cancel();
-    _visibleChars = 0;
-    if (_beat is ChoiceBeat) return;
-    _timer = Timer.periodic(const Duration(milliseconds: 22), (timer) {
-      if (!mounted) {
-        timer.cancel();
-        return;
-      }
-      final text = _currentText();
-      if (_visibleChars >= text.length || _beat is ChoiceBeat) {
-        timer.cancel();
-        return;
-      }
-      setState(() => _visibleChars += 1);
-    });
   }
 
   String _currentText() {
@@ -113,14 +93,12 @@ class AdvPlayerState extends State<AdvPlayer> {
   void advance() {
     if (_chapterOpen) {
       setState(() => _chapterOpen = false);
-      _startTypewriter();
+      _tw.start(_currentText());
       return;
     }
     if (_beat is ChoiceBeat) return;
-    final full = _currentText();
-    if (_visibleChars < full.length) {
-      _timer?.cancel();
-      setState(() => _visibleChars = full.length);
+    if (!_tw.isComplete) {
+      _tw.completeNow();
       return;
     }
     if (_index >= widget.script.beats.length - 1) return;
@@ -131,15 +109,14 @@ class AdvPlayerState extends State<AdvPlayer> {
         _emotion = parseEmotion(next.emotion);
       }
     });
-    _startTypewriter();
+    _tw.start(_currentText());
   }
 
   @override
   Widget build(BuildContext context) {
     final beat = _beat;
     final showingChoice = beat is ChoiceBeat;
-    final text = _currentText();
-    final shown = text.substring(0, _visibleChars.clamp(0, text.length));
+    final shown = _tw.shown;
     final compact = isCompact(context);
     final size = MediaQuery.sizeOf(context);
     final inset = MediaQuery.paddingOf(context);
@@ -203,7 +180,7 @@ class AdvPlayerState extends State<AdvPlayer> {
               DialogueBox(
                 speaker: _speaker(),
                 text: shown,
-                complete: _visibleChars >= text.length,
+                complete: _tw.isComplete,
               ),
             if (_chapterOpen) _ChapterCard(script: widget.script),
           ],

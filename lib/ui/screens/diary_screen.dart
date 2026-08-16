@@ -3,11 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/models/scene_script.dart';
 import '../../providers/providers.dart';
+import '../../services/nightly_loop.dart';
 import '../../theme/honmei_colors.dart';
 import '../backgrounds/scene_backdrop.dart';
 import '../layout/compact.dart';
 import '../widgets/menu_button.dart';
 import '../widgets/paper_card.dart';
+import '../widgets/writing_veil.dart';
 import 'player_screen.dart';
 
 const _moods = ['平静', '疲惫', '安心', '失落', '期待'];
@@ -83,7 +85,9 @@ class _DiaryScreenState extends ConsumerState<DiaryScreen> {
     });
     try {
       final settings = await ref.read(settingsProvider.future);
-      final night = await ref
+      // 任务一旦启动，今晚一话写好就会收进存档；先不等了也只是画面离开。
+      var failError = '';
+      final task = ref
           .read(nightlyLoopProvider)
           .writeToday(
             settings: settings,
@@ -93,14 +97,38 @@ class _DiaryScreenState extends ConsumerState<DiaryScreen> {
             promise: promise,
             diary: diary,
             mood: _mood,
+          )
+          .then<GeneratedNight?>(
+            (night) => night,
+            onError: (Object e) {
+              failError = e.toString();
+              return null;
+            },
           );
+      if (!mounted) return;
+      final veiled = settings.isConfigured
+          ? showWritingVeil(
+              context,
+              mode: WritingVeilMode.diary,
+              future: task,
+            )
+          : null;
+      final night = await (veiled ?? task);
       await ref.read(saveProvider.notifier).refresh();
       if (!mounted) return;
+      if (night == null) {
+        if (failError.isNotEmpty) {
+          setState(() => _error = failError);
+        }
+        // 先不等了：留在表单，今晚一话写好后会收进存档。
+        return;
+      }
       await Navigator.of(context).pushReplacement(
         MaterialPageRoute<void>(
           builder: (_) => PlayerScreen(
             script: night.script,
             usedFallback: night.usedFallback,
+            fallbackReason: night.fallbackReason,
             exitToHome: true,
             routeId: save.routeId,
           ),

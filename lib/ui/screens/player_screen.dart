@@ -13,6 +13,7 @@ class PlayerScreen extends ConsumerWidget {
     super.key,
     required this.script,
     this.usedFallback = false,
+    this.fallbackReason,
     this.exitToHome = false,
     this.recall = false,
     this.routeId,
@@ -20,6 +21,9 @@ class PlayerScreen extends ConsumerWidget {
 
   final SceneScript script;
   final bool usedFallback;
+
+  /// 降级原因的人话；与 [usedFallback] 一起来自生成结果。
+  final String? fallbackReason;
   final bool exitToHome;
   final bool recall;
   final String? routeId;
@@ -33,12 +37,16 @@ class PlayerScreen extends ConsumerWidget {
       hint: hint,
       consecutiveBad: save?.consecutiveBad ?? 0,
     );
+    final fallbackBanner = switch (fallbackReason) {
+      null || '' => '今晚改用降级剧本，原文已被收下',
+      final reason => '今晚改用降级剧本（$reason），原文已被收下',
+    };
 
     return Scaffold(
       body: AdvPlayer(
         script: script,
         degrade: degrade,
-        banner: usedFallback ? '今晚改用降级剧本，原文已被收下' : hint.banner,
+        banner: usedFallback ? fallbackBanner : hint.banner,
         onChoice: (option) async {
           if (!recall) {
             await ref

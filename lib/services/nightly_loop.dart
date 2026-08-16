@@ -1,14 +1,24 @@
+import 'dart:async';
+
 import '../data/models/save_models.dart';
 import '../data/models/scene_script.dart';
 import '../data/repositories/honmei_repository.dart';
 import '../domain/fallback_script.dart';
+import 'llm_client.dart';
 import 'scene_agent.dart';
 
 class GeneratedNight {
-  const GeneratedNight({required this.script, required this.usedFallback});
+  const GeneratedNight({
+    required this.script,
+    required this.usedFallback,
+    this.fallbackReason,
+  });
 
   final SceneScript script;
   final bool usedFallback;
+
+  /// 降级原因的人话；仅 [usedFallback] 为真且确有失败时才有值。
+  final String? fallbackReason;
 }
 
 /// 先让 Agent 执笔；任何失败都落到可播的降级剧本，禁止白屏 Bad End。
@@ -103,8 +113,15 @@ class NightlyLoop {
         );
         await _repository.upsertScript(script, routeId: routeId, isFallback: false);
         return GeneratedNight(script: script, usedFallback: false);
-      } catch (_) {
-        // 降级继续，不把异常扔给画面。
+      } catch (e) {
+        // 降级继续，不把异常扔给画面；但原因要说人话。
+        final script = fallback();
+        await _repository.upsertScript(script, routeId: routeId, isFallback: true);
+        return GeneratedNight(
+          script: script,
+          usedFallback: true,
+          fallbackReason: humanizeFailure(e),
+        );
       }
     }
     final script = fallback();
@@ -134,10 +151,26 @@ class NightlyLoop {
         );
         await _repository.upsertScript(script, routeId: routeId, isFallback: false);
         return GeneratedNight(script: script, usedFallback: false);
-      } catch (_) {}
+      } catch (e) {
+        final script = fallback();
+        await _repository.upsertScript(script, routeId: routeId, isFallback: true);
+        return GeneratedNight(
+          script: script,
+          usedFallback: true,
+          fallbackReason: humanizeFailure(e),
+        );
+      }
     }
     final script = fallback();
     await _repository.upsertScript(script, routeId: routeId, isFallback: true);
     return GeneratedNight(script: script, usedFallback: true);
   }
+}
+
+/// 把生成侧的异常收成一句人话；不外抛细节，也不装作无事发生。
+String humanizeFailure(Object e) {
+  if (e is TimeoutException) return '连接超时了';
+  if (e is LlmException) return e.message;
+  if (e is FormatException) return '模型回复的格式不对';
+  return '生成失败了';
 }
